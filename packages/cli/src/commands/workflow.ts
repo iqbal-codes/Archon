@@ -14,7 +14,11 @@ import { writeStdout } from '../utils/stdout';
 import { getLog, resolveRunIdArg } from './workflow-shared';
 
 export { workflowRunCommand } from './workflow-run-owned';
-export { workflowCleanupCommand, workflowOrphanCleanupCommand } from './workflow-cleanup';
+export {
+  workflowCleanupCommand,
+  workflowOrphanCleanupCommand,
+  workflowRetentionCommand,
+} from './workflow-cleanup';
 export {
   WorkflowListLookupError,
   workflowGetCommand,
@@ -37,6 +41,8 @@ export { workflowEndCommand, WORKFLOW_END_USAGE } from './workflow-end';
 export { workflowItemsCommand, WORKFLOW_ITEMS_USAGE } from './workflow-items';
 export { workflowMergedCommand, WORKFLOW_MERGED_USAGE } from './workflow-merged';
 export { workflowLandingCommand, WORKFLOW_LANDING_USAGE } from './workflow-landing';
+export { workflowTitleCommand, WORKFLOW_TITLE_USAGE } from './workflow-title';
+export { workflowPriorityCommand, WORKFLOW_PRIORITY_USAGE } from './workflow-priority';
 export { workflowLinkCommand, WORKFLOW_LINK_USAGE } from './workflow-link';
 export { workflowAnswerRefCommand, WORKFLOW_ANSWER_REF_USAGE } from './workflow-answer-ref';
 export {

@@ -57,6 +57,7 @@ import type { WorkflowRunFailureOptions } from './workflow-run-failure';
 import type {
   DeletedWorkflowRun,
   FanOutCancelReason,
+  RunFilesRetention,
   OperatorPauseRequest,
   SourceReleaseWrite,
   WorkflowCancellationEventDetails,
@@ -303,6 +304,25 @@ export interface IWorkflowStore
   recordItemLanding(
     input: import('./schemas/item-landing').ItemLandingReport
   ): Promise<import('./schemas/item-landing').ItemLanding>;
+  /** Set the title of the item `key` names, writing the item on first use; again replaces it. */
+  recordItemTitle(input: {
+    projectKey: string;
+    key: string;
+    title: string;
+  }): Promise<import('./schemas/workflow-run').WorkflowItem>;
+  /** The item's priority, its own or through items it is `part_of`; null when it has none. */
+  getItemPriority(itemId: string): Promise<import('./schemas/item-priority').ItemPriority | null>;
+  /** Give the item `key` names its own priority, writing the item on first use. */
+  setItemPriority(
+    input: import('./schemas/item-priority').ItemPriorityTarget
+  ): Promise<import('./schemas/item-priority').ItemPriority>;
+  /**
+   * Remove the item's own priority and return what it still has through items it is
+   * `part_of`. Null when the project has no item under the key; clearing never creates one.
+   */
+  clearItemPriority(
+    input: import('./schemas/item-priority').ItemPriorityTarget
+  ): Promise<{ priority: import('./schemas/item-priority').ItemPriority | null } | null>;
   /**
    * Every link from or to an item, ended ones included, in recording order. A row that does
    * not read is reported as unreadable in its place, not thrown.
@@ -376,6 +396,21 @@ export interface IWorkflowStore
   /** Top-level `pending`, `running` or `paused` runs, oldest first; see `OwnerObserver`. */
   listUnfinishedRuns(): Promise<AttentionRead<WorkflowRun>[]>;
   deleteOldWorkflowRuns(olderThanDays: number): Promise<{ runs: DeletedWorkflowRun[] }>;
+  /**
+   * Runs older than the window `deleteOldWorkflowRuns` measures whose files were never
+   * retired, split into those whose files may go and those its guards keep. Reads only.
+   */
+  listRunFilesRetention(olderThanDays: number): Promise<RunFilesRetention>;
+  /**
+   * Record `files_retired_at` on each of `runIds` that `listRunFilesRetention` would still
+   * call eligible, re-checking every guard in the write; returns exactly those runs. The
+   * row and its events stay, and a run it returns can no longer be resumed or adopted, so
+   * the caller may remove its files. A run claimed once is never returned again.
+   */
+  retireRunFiles(
+    runIds: readonly string[],
+    olderThanDays: number
+  ): Promise<{ runs: DeletedWorkflowRun[] }>;
   /** Event reads use explicit UTC offsets; batched reads preserve durable append order. */
   listWorkflowEvents(
     runId: string,
@@ -404,7 +439,9 @@ export interface IWorkflowStore
     working_path?: string;
     /**
      * Run-tree parent (#2121 Phase 2). Set for a `workflow:` sub-run so its row
-     * links back to the spawning parent run; omitted for top-level runs.
+     * links back to the spawning parent run; omitted for top-level runs. A child belongs
+     * to its root's item, so a run naming a parent cannot also name an item (`item_key`
+     * here, or a prepared start's item): the store refuses that combination.
      */
     parent_run_id?: string;
     /**
@@ -416,7 +453,8 @@ export interface IWorkflowStore
     /**
      * The key of the item this run belongs to, in the project of `codebase_id`, which it
      * needs. The item is created on first use. Absent: a run with `adopted_from_run_id`
-     * belongs to that run's item, and any other run has no item.
+     * belongs to that run's item, and any other run has no item. Refused beside
+     * `parent_run_id`: a run tree's item is its root's.
      */
     item_key?: string;
   }): Promise<WorkflowRun>;

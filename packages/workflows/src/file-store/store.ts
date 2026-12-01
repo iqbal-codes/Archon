@@ -401,6 +401,18 @@ export async function createFileWorkflowStore(
     recordItemLanding: async () => {
       throw new FileStoreUnsupportedError('items');
     },
+    recordItemTitle: async () => {
+      throw new FileStoreUnsupportedError('items');
+    },
+    getItemPriority: async () => {
+      throw new FileStoreUnsupportedError('items');
+    },
+    setItemPriority: async () => {
+      throw new FileStoreUnsupportedError('items');
+    },
+    clearItemPriority: async () => {
+      throw new FileStoreUnsupportedError('items');
+    },
     listItemLinks: async () => {
       throw new FileStoreUnsupportedError('items');
     },
@@ -471,6 +483,9 @@ export async function createFileWorkflowStore(
     // Cleanup archives logs without hydrating current-state events.
     deleteOldWorkflowRuns: days =>
       write('all', view => view.deleteOldWorkflowRuns(days), { events: false }),
+    listRunFilesRetention: days => query('all', view => view.listRunFilesRetention(days)),
+    retireRunFiles: (ids, days) =>
+      write('all', view => view.retireRunFiles(ids, days), { events: false }),
     deleteWorkflowRun: id =>
       commit(root, 'all', async runs => {
         const run = runs.get(id);

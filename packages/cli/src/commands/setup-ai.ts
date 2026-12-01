@@ -318,6 +318,7 @@ export async function collectAIConfig(
   let piModel: string | undefined;
   let piApiKey: string | undefined;
   let piApiKeyEnvVar: string | undefined;
+  let piApiKeyEnvVars: readonly string[] | undefined;
   let piLogin: boolean | undefined;
   let agyMultiBinaryPath: string | undefined;
 
@@ -341,6 +342,7 @@ export async function collectAIConfig(
     piModel = piConfig.model;
     piApiKey = piConfig.apiKey;
     piApiKeyEnvVar = piConfig.apiKeyEnvVar;
+    piApiKeyEnvVars = piConfig.apiKeyEnvVars;
     piLogin = piConfig.piLogin;
   }
 
@@ -371,6 +373,7 @@ export async function collectAIConfig(
     piModel,
     piApiKey,
     piApiKeyEnvVar,
+    piApiKeyEnvVars,
     piLogin,
     agyMulti: hasAgyMulti,
     ...(agyMultiBinaryPath !== undefined ? { agyMultiBinaryPath } : {}),

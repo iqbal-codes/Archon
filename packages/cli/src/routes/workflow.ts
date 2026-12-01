@@ -150,7 +150,7 @@ export async function runWorkflowStatus(route: WorkflowRoute): Promise<number> {
   if (positionals[2] !== undefined) {
     return await fail(
       json,
-      'Usage: archon workflow status [--all] [--json] [--verbose] [--events]\n' +
+      'Usage: archon workflow status [--all] [--lost] [--json] [--verbose] [--events]\n' +
         'To show a single run, use: archon workflow get <run-id>'
     );
   }
@@ -159,6 +159,7 @@ export async function runWorkflowStatus(route: WorkflowRoute): Promise<number> {
     verbose: values.verbose as boolean | undefined,
     rawEvents: values.events as boolean | undefined,
     all: values.all as boolean | undefined,
+    lost: values.lost as boolean | undefined,
   });
   return 0;
 }
@@ -570,6 +571,11 @@ async function runWorkflowAttentionLabel(route: WorkflowRoute): Promise<number> 
 
 export async function runWorkflowCleanup(route: WorkflowRoute): Promise<number> {
   const daysArg = route.positionals[2];
+  // The window is retention.days in the config, so it takes no days argument.
+  if (route.values.retention)
+    return daysArg === undefined && !route.values.orphans
+      ? await route.commands.workflowRetentionCommand(route.host, { yes: !!route.values.yes })
+      : await fail(route.json, 'Usage: archon workflow cleanup --retention [--yes]');
   if (route.values.orphans)
     return daysArg === undefined
       ? await route.commands.workflowOrphanCleanupCommand(route.host, { yes: !!route.values.yes })
@@ -578,7 +584,7 @@ export async function runWorkflowCleanup(route: WorkflowRoute): Promise<number> 
   if (Number.isNaN(days) || days < 0) {
     return await fail(
       route.json,
-      'Usage: archon workflow cleanup [days] | archon workflow cleanup --orphans [--yes]\n' +
+      'Usage: archon workflow cleanup [days] | --orphans [--yes] | --retention [--yes]\n' +
         '  days: delete terminal runs older than N days, with their files (default: 7)'
     );
   }
@@ -728,6 +734,28 @@ export async function runWorkflowLanding(route: WorkflowRoute): Promise<number> 
   );
 }
 
+export async function runWorkflowTitle(route: WorkflowRoute): Promise<number> {
+  const { positionals, values, json, commands, effectiveCwd } = route;
+  const target = itemTarget(values);
+  const text = values.text as string | undefined;
+  if (target === undefined || text === undefined || positionals[2] !== undefined)
+    return await fail(json, commands.WORKFLOW_TITLE_USAGE);
+  return await commands.workflowTitleCommand(route.host, effectiveCwd, { ...target, text }, json);
+}
+
+export async function runWorkflowPriority(route: WorkflowRoute): Promise<number> {
+  const { positionals, values, json, commands, effectiveCwd } = route;
+  const target = itemTarget(values);
+  if (target === undefined || positionals[2] !== undefined)
+    return await fail(json, commands.WORKFLOW_PRIORITY_USAGE);
+  return await commands.workflowPriorityCommand(
+    route.host,
+    effectiveCwd,
+    { ...target, clear: values.clear === true },
+    json
+  );
+}
+
 /**
  * Exactly one form, or undefined: a link from `--item` to `--to`, a link from or to the
  * `--item-of` run's item (`--to` or `--from`), or the id of a link to end.
@@ -812,6 +840,6 @@ export async function runUnknownWorkflowSubcommand({
       : `Unknown workflow subcommand: ${subcommand}`;
   return await fail(
     json,
-    `${problem}\nAvailable: list, run, test, types, status, get, artifacts, logs, wait, runs, pause, resume, cancel, abandon, end-turn, approve, reject, respond, answer, attention, rule, end, link, items, merged, landing, cleanup, reset-sessions, event, notice, wake, signal`
+    `${problem}\nAvailable: list, run, test, types, status, get, artifacts, logs, wait, runs, pause, resume, cancel, abandon, end-turn, approve, reject, respond, answer, attention, rule, end, link, items, merged, landing, title, priority, cleanup, reset-sessions, event, notice, wake, signal`
   );
 }

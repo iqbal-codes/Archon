@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, writeFile, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { captureStubLogOutput, removeTempTree, trackTempRoots } from '@archon/paths/test-utils';
 import {
   clearPlatformPolicies,
@@ -14,6 +14,7 @@ import type { IWorkflowPlatform } from '@archon/workflows/deps';
 import { ConversationLockManager } from '@archon/core/utils/conversation-lock';
 import { clearConfigCache, loadConfig, toSafeConfig } from '@archon/core/config/config-loader';
 import { InvalidConfigError } from '@archon/core/config';
+import { defaultTriggerHost } from '@archon/core/workflows/trigger-host';
 
 const trackTempRoot = trackTempRoots();
 let pluginsDir: string;
@@ -103,6 +104,11 @@ mock.module('@archon/paths/server-discovery', () => ({
 }));
 mock.module('@archon/paths/cli-command', () => ({
   publishArchonCliCommand: (): void => undefined,
+  readArchonCliCommand: (): undefined => undefined,
+  archonCliShimPath: (): undefined => undefined,
+  installArchonCliShim: (): string => {
+    throw new Error('the boot test installs no archon shim');
+  },
 }));
 const mockRegisterHostProviders = mock(async (): Promise<void> => undefined);
 mock.module('@archon/core/providers/register-host-providers', () => ({
@@ -154,6 +160,8 @@ mock.module('@archon/paths', () => ({
   getSourceWebDistDir: (): string => '/tmp/web-dist',
 }));
 
+// Serve's scheduled cleanup, which runs run-file retention, starts once per boot.
+let cleanupSchedulerStarts = 0;
 mock.module('@archon/core', () => ({
   handleMessage: async (): Promise<void> => undefined,
   pool: {
@@ -163,6 +171,7 @@ mock.module('@archon/core', () => ({
   ConversationLockManager,
   classifyAndFormatError: (error: unknown): string => String(error),
   startCleanupScheduler: (): void => {
+    cleanupSchedulerStarts++;
     expect(retainsWorkspace('telegram')).toBe(true);
   },
   stopCleanupScheduler: (): void => undefined,
@@ -295,9 +304,10 @@ mock.module('./adapters/web/pg-notify-listener', () => ({
 }));
 mock.module('./static-cache', () => ({ serveWebUi: (): void => undefined }));
 mock.module('./routes/openapi-defaults', () => ({ validationErrorHook: (): void => undefined }));
-const mockRegisterApiRoutes = mock<typeof import('./routes/api').registerApiRoutes>(
-  () => undefined
-);
+const mockWarmPackDiscovery = mock(async (): Promise<void> => undefined);
+const mockRegisterApiRoutes = mock<typeof import('./routes/api').registerApiRoutes>(() => ({
+  warmPackDiscovery: mockWarmPackDiscovery,
+}));
 mock.module('./routes/api', () => ({ registerApiRoutes: mockRegisterApiRoutes }));
 mock.module('./routes/webhooks', () => ({
   registerGiteaWebhookRoute: (): void => undefined,
@@ -309,8 +319,12 @@ mock.module('@archon/core/workflows/source-plugins', () => ({
   loadWebhookSourcePlugins: async (): Promise<undefined> => undefined,
   createItemWaitObserver: (): undefined => undefined,
 }));
+const servedTriggerHosts: string[] = [];
 mock.module('./services/resource-start-hosting', () => ({
-  createServerResourceStartHost: (): undefined => undefined,
+  createServerResourceStartHost: (hostId: string) => {
+    servedTriggerHosts.push(hostId);
+    return { requestDrain: async (): Promise<void> => undefined };
+  },
 }));
 mock.module('./services/attention-router', () => ({
   AttentionRouter: class {
@@ -442,6 +456,7 @@ describe('server conversation admission configuration', () => {
     if (env === undefined) delete process.env.MAX_CONCURRENT_CONVERSATIONS;
     else process.env.MAX_CONCURRENT_CONVERSATIONS = env;
     mockRegisterApiRoutes.mockClear();
+    mockWarmPackDiscovery.mockClear();
     const serveSpy = spyOn(Bun, 'serve').mockImplementation((() => ({
       port: 43210,
     })) as unknown as typeof Bun.serve);
@@ -449,6 +464,9 @@ describe('server conversation admission configuration', () => {
     try {
       const { startServer } = await import('./index');
       await startServer({ port: 12345, skipPlatformAdapters: true });
+      // Once listening, the server discovers each project's workflows once, so the first
+      // board after a restart reads a kept discovery.
+      expect(mockWarmPackDiscovery).toHaveBeenCalledTimes(1);
       const manager = mockRegisterApiRoutes.mock.calls[0]?.[2];
       if (!manager) throw new Error('Startup did not pass a lock manager to the API');
       expect(manager.getStats().maxConcurrent).toBe(limit);
@@ -716,9 +734,11 @@ describe('server platform composition', () => {
     })) as unknown as typeof Bun.serve);
     try {
       const { startServer } = await import('./index');
+      const before = cleanupSchedulerStarts;
       await startServer({ port: 12345, skipPlatformAdapters: true });
       expect(mockRegisterHostProviders).toHaveBeenCalledTimes(1);
       expect(retainsWorkspace('telegram')).toBe(true);
+      expect(cleanupSchedulerStarts).toBe(before + 1);
     } finally {
       serveSpy.mockRestore();
     }
@@ -795,6 +815,35 @@ describe('server platform composition', () => {
       await unlink(file);
       expectedPolicyIds = DEFAULT_POLICY_IDS;
       delete process.env.SLACK_BOT_TOKEN;
+    }
+  });
+});
+
+describe('server trigger host', () => {
+  test.each([
+    { when: 'unset', pinned: undefined, served: hostname(), from: "this machine's host name" },
+    { when: 'set', pinned: ' pinned-host ', served: 'pinned-host', from: 'ARCHON_TRIGGER_HOST' },
+  ])('serves $served when ARCHON_TRIGGER_HOST is $when', async ({ pinned, served, from }) => {
+    const saved = process.env.ARCHON_TRIGGER_HOST;
+    if (pinned === undefined) delete process.env.ARCHON_TRIGGER_HOST;
+    else process.env.ARCHON_TRIGGER_HOST = pinned;
+    const infoSpy = spyOn(logger, 'info');
+    const serveSpy = spyOn(Bun, 'serve').mockImplementation((() => ({
+      port: 12345,
+    })) as unknown as typeof Bun.serve);
+    servedTriggerHosts.length = 0;
+    try {
+      const { startServer } = await import('./index');
+      await startServer({ port: 12345, skipPlatformAdapters: true });
+      // The same host `pack bindings` writes for when --host is left out.
+      expect(servedTriggerHosts).toEqual([defaultTriggerHost().hostId]);
+      expect(servedTriggerHosts).toEqual([served]);
+      expect(infoSpy).toHaveBeenCalledWith({ hostId: served, from }, 'resource_start_host_enabled');
+    } finally {
+      infoSpy.mockRestore();
+      serveSpy.mockRestore();
+      if (saved === undefined) delete process.env.ARCHON_TRIGGER_HOST;
+      else process.env.ARCHON_TRIGGER_HOST = saved;
     }
   });
 });

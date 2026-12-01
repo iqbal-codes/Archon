@@ -16,6 +16,7 @@ import {
   describeSqlStatusReadConformance,
 } from './workflow-store.conformance-harness';
 import { describeItemLandingConformance } from './item-landings.conformance-harness';
+import { describeItemPriorityConformance } from './item-priorities.conformance-harness';
 import { describeItemLinkConformance } from './item-links.conformance-harness';
 import {
   describeLinkedStartConformance,
@@ -32,6 +33,8 @@ import {
   describeSqlItemEndConformance,
 } from './item-ends.conformance';
 import { describeSqlStartLimitConformance } from './start-limits.conformance';
+import { describeSqlLaunchRecordConformance } from './launch-records.conformance';
+import { describeSqlChildItemRefusalConformance } from './child-item-refusal.conformance';
 import {
   HEAD,
   accept,
@@ -346,6 +349,7 @@ describe.skipIf(!baseUrl)('scratch PostgreSQL', () => {
   describeSqlStatusReadConformance(makeHarness);
   describeItemLinkConformance(makeHarness);
   describeItemLandingConformance(makeHarness);
+  describeItemPriorityConformance(makeHarness);
   describeLinkedStartConformance(makeHarness);
   test('a linked start and an unlink of its link are ordered: the unlink waits for the completion', async () => {
     const harness = await makeHarness();
@@ -417,6 +421,8 @@ describe.skipIf(!baseUrl)('scratch PostgreSQL', () => {
   describeSqlItemAskStartConformance(makeHarness);
   describeSqlRunDeleteConformance(makeHarness);
   describeSqlStartLimitConformance(makeHarness);
+  describeSqlLaunchRecordConformance(makeHarness);
+  describeSqlChildItemRefusalConformance(makeHarness);
   test('age cleanup does not delete a run that resumes while cleanup selects it', async () => {
     const harness = await makeHarness();
     const gate = new Pool({ connectionString: harness.url, max: 1 });

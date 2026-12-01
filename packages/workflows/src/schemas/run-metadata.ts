@@ -727,6 +727,8 @@ export const workflowSourceMetadataSchema = z.object({
    * Optional only for runs created before this field shipped.
    */
   source_config: workflowSourceConfigSchema.optional(),
+  /** Key of the store entry `root` links to, checked on resume; absent before the store. */
+  store_key: z.string().optional(),
   file_count: z.number(),
   byte_count: z.number(),
   /**
@@ -781,12 +783,10 @@ export function isContainerRun(run: { metadata?: Record<string, unknown> }): boo
   return run.metadata?.[CONTAINER_ISOLATION_MARKER.key] === CONTAINER_ISOLATION_MARKER.value;
 }
 
-export const ownedWorktreeSchema = z
-  .object({
-    envId: z.string().min(1),
-    creationId: z.string().uuid(),
-  })
-  .strict();
+export const ownedWorktreeSchema = z.object({
+  envId: z.string().min(1),
+  creationId: z.string().uuid(),
+});
 export type OwnedWorktree = z.infer<typeof ownedWorktreeSchema>;
 
 export function readOwnedWorktree(

@@ -135,6 +135,7 @@ describe('a usage-limit wait', () => {
       adopted_from_run_id: null,
       output_root: null,
       checkout_baseline: null,
+      files_retired_at: null,
       item_id: null,
     };
     const attention = queuedRunAttention(run);
@@ -165,6 +166,7 @@ describe('a usage-limit wait', () => {
         getWorkflowRunForAttention: async () => null,
         getCodebase: async () => null,
         getItem: async () => null,
+        getItemPriority: async () => null,
         listEventsForRuns: async () => new Map([['limited', events]]),
       },
       branchOf: async () => null,
@@ -217,6 +219,7 @@ describe('owner observations', () => {
     adopted_from_run_id: null,
     output_root: null,
     checkout_baseline: null,
+    files_retired_at: null,
     item_id: null,
   });
 
@@ -232,6 +235,7 @@ describe('owner observations', () => {
         getWorkflowRunForAttention: async () => null,
         getCodebase: async () => null,
         getItem: async () => null,
+        getItemPriority: async () => null,
         listEventsForRuns: async () => new Map(),
       },
       branchOf: async () => null,
@@ -299,6 +303,7 @@ describe('a continuation a host gave up on', () => {
     adopted_from_run_id: null,
     output_root: null,
     checkout_baseline: null,
+    files_retired_at: null,
     item_id: null,
   });
   const source = {
@@ -308,6 +313,7 @@ describe('a continuation a host gave up on', () => {
       getWorkflowRunForAttention: async () => null,
       getCodebase: async () => null,
       getItem: async () => null,
+      getItemPriority: async () => null,
       listEventsForRuns: async () => new Map(),
     },
     branchOf: async () => null,

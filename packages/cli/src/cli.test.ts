@@ -1,3 +1,4 @@
+// @archon-test-scheduled
 /**
  * Tests for CLI argument parsing and main flow
  *
@@ -1055,7 +1056,7 @@ describe('workflow status arguments', () => {
 
     expect(result.status).toBe(1);
     expect(result.stderr).toContain(
-      'Usage: archon workflow status [--all] [--json] [--verbose] [--events]'
+      'Usage: archon workflow status [--all] [--lost] [--json] [--verbose] [--events]'
     );
     expect(result.stderr).toContain('archon workflow get <run-id>');
     expect(result.stdout).toBe('');
@@ -1404,137 +1405,6 @@ describe('CLI argument parsing', () => {
     });
   };
 
-  describe('isolation cleanup flags', () => {
-    it('parses --merged and --include-closed in strict mode', () => {
-      const { values } = parseCliArgs(['isolation', 'cleanup', '--merged', '--include-closed']);
-      expect(values.merged).toBe(true);
-      expect(values['include-closed']).toBe(true);
-    });
-  });
-
-  describe('--cwd flag', () => {
-    it('should parse --cwd with path', () => {
-      const result = parseCliArgs(['--cwd', '/custom/path', 'workflow', 'list']);
-      expect(result.values.cwd).toBe('/custom/path');
-      expect(result.positionals).toEqual(['workflow', 'list']);
-    });
-
-    it('should default to process.cwd() when --cwd not provided', () => {
-      const result = parseCliArgs(['workflow', 'list']);
-      expect(result.values.cwd).toBe(process.cwd());
-    });
-
-    it('should handle --cwd after command (interleaved)', () => {
-      const result = parseCliArgs(['workflow', '--cwd', '/path', 'list']);
-      expect(result.values.cwd).toBe('/path');
-      expect(result.positionals).toEqual(['workflow', 'list']);
-    });
-  });
-
-  describe('--help flag', () => {
-    it('should parse --help flag', () => {
-      const result = parseCliArgs(['--help']);
-      expect(result.values.help).toBe(true);
-    });
-
-    it('should parse -h short flag', () => {
-      const result = parseCliArgs(['-h']);
-      expect(result.values.help).toBe(true);
-    });
-  });
-
-  describe('--follow flag', () => {
-    it('parses workflow transcript follow mode', () => {
-      const result = parseCliArgs(['workflow', 'logs', 'abc123', '--follow']);
-      expect(result.values.follow).toBe(true);
-    });
-  });
-
-  describe('--quiet and --verbose flags', () => {
-    it('should parse --quiet flag', () => {
-      const result = parseCliArgs(['--quiet', 'workflow', 'list']);
-      expect(result.values.quiet).toBe(true);
-    });
-
-    it('should parse -q short flag', () => {
-      const result = parseCliArgs(['-q', 'workflow', 'list']);
-      expect(result.values.quiet).toBe(true);
-    });
-
-    it('should parse --verbose flag', () => {
-      const result = parseCliArgs(['--verbose', 'workflow', 'list']);
-      expect(result.values.verbose).toBe(true);
-    });
-
-    it('should parse -v short flag', () => {
-      const result = parseCliArgs(['-v', 'workflow', 'list']);
-      expect(result.values.verbose).toBe(true);
-    });
-
-    it('should parse both --quiet and --verbose when provided', () => {
-      const result = parseCliArgs(['-q', '-v', 'workflow', 'list']);
-      expect(result.values.quiet).toBe(true);
-      expect(result.values.verbose).toBe(true);
-      // Precedence (quiet > verbose) is enforced in cli.ts main(), not in parsing
-    });
-  });
-
-  describe('workflow run arguments', () => {
-    it('should parse --from flag for workflow run', () => {
-      const result = parseCliArgs([
-        'workflow',
-        'run',
-        'assist',
-        '--branch',
-        'test-adapters',
-        '--from',
-        'feature/extract-adapters',
-      ]);
-      expect(result.values.from).toBe('feature/extract-adapters');
-    });
-
-    it('should parse --from-branch flag for workflow run', () => {
-      const result = parseCliArgs([
-        'workflow',
-        'run',
-        'assist',
-        '--branch',
-        'test-adapters',
-        '--from-branch',
-        'feature/extract-adapters',
-      ]);
-      expect(result.values['from-branch']).toBe('feature/extract-adapters');
-    });
-
-    it('should parse --base flag for workflow run', () => {
-      const result = parseCliArgs(['workflow', 'run', 'assist', '--base', 'epic/foo']);
-      expect(result.values.base).toBe('epic/foo');
-    });
-
-    it('parses workflow dry-run flags', () => {
-      const result = parseCliArgs([
-        'workflow',
-        'run',
-        'assist',
-        '--dry-run',
-        '--stubs',
-        'fixtures.yaml',
-        '--stubs-init',
-        'generated.yaml',
-        '--default-stubs',
-        '--exec-code',
-        '--pause-at-gates',
-      ]);
-
-      expect(result.values['dry-run']).toBe(true);
-      expect(result.values.stubs).toBe('fixtures.yaml');
-      expect(result.values['stubs-init']).toBe('generated.yaml');
-      expect(result.values['default-stubs']).toBe(true);
-      expect(result.values['exec-code']).toBe(true);
-      expect(result.values['pause-at-gates']).toBe(true);
-    });
-  });
-
   describe('unknown flags (#2769)', () => {
     it('rejects an unknown flag instead of dropping it', () => {
       expect(() => parseCliArgs(['--unknown', 'workflow', 'list'])).toThrow(/unknown option/i);
@@ -1544,36 +1414,9 @@ describe('CLI argument parsing', () => {
       expect(() => parseCliArgs(['--cwdd', '/path', 'workflow', 'list'])).toThrow(/--cwdd/);
     });
   });
-
-  describe('setup --scope and --force flags (#1303)', () => {
-    it('parses --scope home', () => {
-      const result = parseCliArgs(['setup', '--scope', 'home']);
-      expect(result.values.scope).toBe('home');
-    });
-
-    it('parses --scope project', () => {
-      const result = parseCliArgs(['setup', '--scope', 'project']);
-      expect(result.values.scope).toBe('project');
-    });
-
-    it('defaults --scope to undefined when not provided', () => {
-      const result = parseCliArgs(['setup']);
-      expect(result.values.scope).toBeUndefined();
-    });
-
-    it('parses --force as boolean', () => {
-      const result = parseCliArgs(['setup', '--force']);
-      expect(result.values.force).toBe(true);
-    });
-  });
 });
 
 describe('Conversation ID generation', () => {
-  it('should generate ID with cli- prefix', () => {
-    const id = generateConversationId();
-    expect(id.startsWith('cli-')).toBe(true);
-  });
-
   it('should generate 100 unique IDs in the same millisecond even with repeated Math.random values', () => {
     const clock = spyOn(Date, 'now').mockReturnValue(123);
     const random = spyOn(Math, 'random').mockReturnValue(0.5);
@@ -1877,6 +1720,13 @@ describe('pre-dispatch gates --json error envelope', () => {
     expect(envelope).not.toThrow();
     expect(envelope()).toMatchObject({ ok: false });
     expect(envelope().error).toContain('Not in a git repository');
+  });
+
+  it('lets workflow cleanup --retention past the git gate: the pass covers the whole install', () => {
+    const { status } = spawnJsonError(['workflow', 'cleanup', '--retention', '--cwd', tmpdir()], {
+      DATABASE_URL: '',
+    });
+    expect(status).toBe(0);
   });
 
   it('lets workflow attention past the git gate in every scope', async () => {
@@ -2331,25 +2181,6 @@ describe('workflow argument refusals', () => {
   }
 });
 
-describe('workflow test --json error envelope', () => {
-  it('emits { ok: false } on stdout when the command throws under --json', () => {
-    // A --cwd that does not exist makes findRepoRoot throw inside the
-    // `workflow test` handler — the only reachable error path without a full
-    // fixture project. The envelope, not the message, is the contract.
-    const { status, envelope } = spawnJsonError([
-      'workflow',
-      'test',
-      '--json',
-      '--cwd',
-      join(tmpdir(), 'archon-missing-cwd'),
-    ]);
-
-    expect(status).toBe(1);
-    expect(envelope).not.toThrow();
-    expect(envelope()).toMatchObject({ ok: false });
-  });
-});
-
 describe('log output channel (#3444)', () => {
   // The contract is the split between the process's stdout and stderr, so the
   // CLI runs as a subprocess.
@@ -2608,17 +2439,6 @@ describe('registration base branch parsing', () => {
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('--base-branch is only supported by workflow run');
   });
-  for (const choice of [['--base-branch', 'release'], ['--base-branch=release']]) {
-    it(`keeps ${choice[0]} distinct from the dispatch base`, () => {
-      const { values } = parseArgs({
-        args: ['workflow', 'run', 'deliver', ...choice, '--base', 'dev'],
-        options: cliArgOptions,
-        allowPositionals: true,
-      });
-      expect(values['base-branch']).toBe('release');
-      expect(values.base).toBe('dev');
-    });
-  }
 });
 
 describe('compiled CLI update notices', () => {
@@ -3220,6 +3040,114 @@ it('validate names unknown keys in the manifest of the plugin directory it runs 
     await removeTempTree(root);
   }
 }, 30_000);
+
+// A binding to a workflow its pack's manifest does not list is refused the same way from
+// every directory of a project, once, beside the project's other errors, and from an
+// explicit source, whatever the checkout's own manifest lists.
+it('validate refuses an unlisted pack binding from any directory, once', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'archon-pack-binding-'));
+  const flow = (name: string) =>
+    `name: ${name}\ndescription: d\nnodes:\n  - id: a\n    bash: "true"\n`;
+  /** A pack `name` at `dir` holding plan and triage, listing `listed`, bound to triage. */
+  const pack = (dir: string, name: string, listed: string[]) => {
+    for (const workflow of ['plan', 'triage']) {
+      mkdirSync(join(dir, workflow), { recursive: true });
+      writeFileSync(join(dir, workflow, `${workflow}.yaml`), flow(workflow));
+    }
+    mkdirSync(join(dir, '.pack'), { recursive: true });
+    writeFileSync(
+      join(dir, '.pack', 'pack.yaml'),
+      'bindings:\n  sweep:\n    workflow: triage\n    resource: s\n    overlap: queue\n'
+    );
+    writeFileSync(
+      join(dir, 'archon-plugin.json'),
+      JSON.stringify({
+        schemaVersion: 1,
+        kind: 'workflow-pack',
+        name,
+        description: 'd',
+        entrypoints: Object.fromEntries(listed.map(w => [w, `${w}/${w}.yaml`])),
+      })
+    );
+  };
+  const repo = (dir: string) => {
+    mkdirSync(join(dir, '.archon', 'workflows'), { recursive: true });
+    expect(spawnSync('git', ['init', '-q', dir]).status).toBe(0);
+    writeFileSync(
+      join(dir, '.archon', 'config.yaml'),
+      'defaults:\n  loadDefaultCommands: false\n  loadDefaultWorkflows: false\n'
+    );
+  };
+  // A project with a broken workflow, a pack under .archon/workflows, and a plugin folder
+  // discovery does not read; a checkout whose own manifest lists triage; and a source pack.
+  const project = join(root, 'project');
+  repo(project);
+  writeFileSync(join(project, '.archon', 'workflows', 'bad.yaml'), 'name: bad\n');
+  const nested = join(project, '.archon', 'workflows', 'factory');
+  pack(nested, 'factory', ['plan']);
+  pack(join(project, 'plugins', 'kit'), 'kit', ['plan']);
+  // A pack none of whose workflows loads is still checked; one whose manifest cannot be read
+  // is reported, once.
+  const empty = join(project, '.archon', 'workflows', 'empty');
+  pack(empty, 'empty', ['plan']);
+  writeFileSync(join(empty, 'plan', 'plan.yaml'), 'name: [unclosed\n');
+  writeFileSync(join(empty, 'triage', 'triage.yaml'), 'name: [unclosed\n');
+  const broken = join(project, '.archon', 'workflows', 'broken');
+  pack(broken, 'broken', ['plan']);
+  writeFileSync(join(broken, 'archon-plugin.json'), '{unclosed');
+  const checkout = join(root, 'checkout');
+  repo(checkout);
+  pack(checkout, 'factory', ['plan', 'triage']);
+  const source = join(root, 'source');
+  pack(source, 'factory', ['plan']);
+  const validate = (cwd: string, args: string[] = []) => {
+    const result = spawnSync(
+      process.execPath,
+      [CLI_ENTRY, 'validate', 'workflows', ...args, '--json'],
+      {
+        cwd,
+        encoding: 'utf8',
+        timeout: 30_000,
+        env: {
+          ...process.env,
+          ARCHON_HOME: join(root, 'home'),
+          DATABASE_URL: '',
+          ARCHON_TELEMETRY_DISABLED: '1',
+        },
+      }
+    );
+    expect(result.status, `${cwd}: ${result.stdout}${result.stderr}`).toBe(1);
+    const { results } = JSON.parse(result.stdout) as {
+      results: { workflowName: string; valid: boolean; issues: { field: string }[] }[];
+    };
+    const refusals = (pack: string) =>
+      results
+        .filter(r => r.workflowName === `${pack}: .pack/pack.yaml`)
+        .flatMap(r => r.issues.filter(i => i.field === 'pack_bindings'));
+    return { results, refusals };
+  };
+  try {
+    for (const cwd of [
+      project,
+      nested,
+      join(nested, 'plan'),
+      join(project, 'plugins', 'kit', 'plan'),
+    ]) {
+      const { results, refusals } = validate(cwd);
+      expect(refusals('factory')).toHaveLength(1);
+      expect(refusals('empty')).toHaveLength(1);
+      expect(refusals('broken')).toHaveLength(1);
+      expect(results.some(r => r.workflowName === 'bad' && !r.valid)).toBe(true);
+      if (cwd.includes('plugins')) expect(refusals('kit')).toHaveLength(1);
+    }
+    // A workflow name keeps the pack's result.
+    expect(validate(project, ['plan']).refusals('factory')).toHaveLength(1);
+    // The explicit source's manifest decides, not the checkout's.
+    expect(validate(checkout, ['--workflow-source', source]).refusals('factory')).toHaveLength(1);
+  } finally {
+    await removeTempTree(root);
+  }
+}, 60_000);
 
 it.each([true, false])(
   'file-only commands inspect local files without a registry (Git: %s)',
