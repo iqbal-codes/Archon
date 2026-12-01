@@ -28,7 +28,11 @@ import type {
 } from '../types';
 import { loadMcpConfig } from '../mcp/config';
 import { ClassifiedProviderError } from '../shared/failure';
-import { augmentPromptForJsonSchema, tryParseStructuredOutput } from '../shared/structured-output';
+import {
+  augmentPromptForJsonSchema,
+  tryParseLastJsonObject,
+  tryParseStructuredOutput,
+} from '../shared/structured-output';
 import { resumedOutcome, withResumedOutcome } from '../shared/resumed';
 import { AcpJsonRpcError, AgyMultiAcpClient, type AcpNotification } from './acp-client';
 import type { AgyMultiProviderDefaults } from './config';
@@ -519,6 +523,15 @@ async function isSessionMissing(
   }
 }
 
+function resolveStructuredOutput(lastSegment: string, fullReply: string): unknown {
+  if (lastSegment.length > 0) {
+    const fromSegment =
+      tryParseStructuredOutput(lastSegment) ?? tryParseLastJsonObject(lastSegment);
+    if (fromSegment !== undefined) return fromSegment;
+  }
+  return tryParseStructuredOutput(fullReply) ?? tryParseLastJsonObject(fullReply);
+}
+
 async function* streamPromptTurn(
   client: AgyMultiAcpClient,
   sessionId: string,
@@ -552,6 +565,9 @@ async function* streamPromptTurn(
   let pendingText = '';
   let pendingThought = '';
   let fullReply = '';
+  let currentSegment = '';
+  let lastNonEmptySegment = '';
+  let segmentEnded = false;
   const startedTools = new Set<string>();
   const closedTools = new Set<string>();
 
@@ -583,7 +599,9 @@ async function* streamPromptTurn(
         yield* flushThought();
         yield* flushText();
         const promptRes = promptResultSchema.parse(item.result);
-        const structuredOutput = outputSchema ? tryParseStructuredOutput(fullReply) : undefined;
+        const structuredOutput = outputSchema
+          ? resolveStructuredOutput(lastNonEmptySegment, fullReply)
+          : undefined;
         const tokens = mapUsage(promptRes.usage);
         const resultChunk: ResultChunk = {
           type: 'result',
@@ -611,18 +629,28 @@ async function* streamPromptTurn(
           yield* flushThought();
           pendingText += content.data.text;
           fullReply += content.data.text;
+          if (segmentEnded) {
+            currentSegment = '';
+            segmentEnded = false;
+          }
+          currentSegment += content.data.text;
+          if (currentSegment.trim().length > 0) {
+            lastNonEmptySegment = currentSegment;
+          }
         }
       } else if (kind === 'agent_thought_chunk') {
         const content = textContentSchema.safeParse(update.content);
         if (content.success && content.data.text.length > 0) {
           yield* flushText();
           pendingThought += content.data.text;
+          segmentEnded = true;
         }
       } else if (kind === 'tool_call') {
         const toolCallId = typeof update.toolCallId === 'string' ? update.toolCallId : '';
         if (!toolCallId) continue;
         yield* flushThought();
         yield* flushText();
+        segmentEnded = true;
         if (!startedTools.has(toolCallId)) {
           startedTools.add(toolCallId);
           const name =
@@ -646,6 +674,7 @@ async function* streamPromptTurn(
         if (status !== 'completed' && status !== 'failed' && status !== 'cancelled') continue;
         yield* flushThought();
         yield* flushText();
+        segmentEnded = true;
         if (!startedTools.has(toolCallId)) {
           startedTools.add(toolCallId);
           const name =

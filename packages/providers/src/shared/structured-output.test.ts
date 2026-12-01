@@ -6,6 +6,7 @@ import {
 } from '@archon/provider-contract';
 import {
   augmentPromptForJsonSchema,
+  tryParseLastJsonObject,
   tryParseStructuredOutput,
   hasOpenAdditionalProperties,
 } from './structured-output';
@@ -118,6 +119,44 @@ After careful evaluation, here is the JSON:
     expect(
       tryParseStructuredOutput('Here is the JSON:\n{"ok":true}\nHope this helps!')
     ).toBeUndefined();
+  });
+});
+
+describe('tryParseLastJsonObject', () => {
+  test('extracts the last object from concatenated {...}{...} JSON payloads', () => {
+    const input =
+      'Launched verification in the background...\n' +
+      '{"done":true,"attempt":1,"nested":{"ok":false}}' +
+      '{"done":true,"attempt":2,"nested":{"ok":true}}';
+    expect(tryParseLastJsonObject(input)).toEqual({
+      done: true,
+      attempt: 2,
+      nested: { ok: true },
+    });
+  });
+
+  test('ignores brace-bearing prose and unmatched braces before the final JSON object', () => {
+    const input =
+      'Launched command {taskId: "bg-1"} and saw {unclosed brace and "dangling quote\n' +
+      '{"done":true,"note":"handles } and { inside strings"}';
+    expect(tryParseLastJsonObject(input)).toEqual({
+      done: true,
+      note: 'handles } and { inside strings',
+    });
+  });
+
+  test('ignores trailing non-JSON brace examples after a valid payload', () => {
+    const input = '{"done":true,"summary":"passed"}\nNote: {not valid json}';
+    expect(tryParseLastJsonObject(input)).toEqual({ done: true, summary: 'passed' });
+  });
+
+  test('preserves the object-only contract for arrays, primitives, and empty input', () => {
+    expect(tryParseLastJsonObject('')).toBeUndefined();
+    expect(tryParseLastJsonObject('   \n  ')).toBeUndefined();
+    expect(tryParseLastJsonObject('[{"a":1}]')).toBeUndefined();
+    expect(tryParseLastJsonObject('[1,2,3]')).toBeUndefined();
+    expect(tryParseLastJsonObject('42')).toBeUndefined();
+    expect(tryParseLastJsonObject('prose with no json')).toBeUndefined();
   });
 });
 

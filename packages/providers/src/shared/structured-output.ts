@@ -95,6 +95,93 @@ export function tryParseStructuredOutput(text: string): unknown {
 }
 
 /**
+ * Scan `text` from `start` (where `text[start] === '{'`) for the matching `}`,
+ * ignoring braces inside JSON string literals. Returns the exclusive end index
+ * or `-1` when unbalanced.
+ */
+function findBalancedJsonObjectEnd(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) return i + 1;
+    }
+  }
+  return -1;
+}
+
+const MAX_FAILED_OBJECT_STARTS = 256;
+
+/**
+ * Extract the last valid JSON object embedded in `text`.
+ *
+ * Unlike `tryParseStructuredOutput` (which parses from the first `{` to the end
+ * and intentionally rejects concatenated `{...}{...}` outputs), this handles
+ * multi-turn ACP transcripts where interim status text or an earlier JSON
+ * payload precedes the final JSON object. Preserves the object-only contract:
+ * top-level arrays and bare primitives return `undefined`.
+ */
+export function tryParseLastJsonObject(text: string): unknown {
+  const cleaned = text
+    .trim()
+    .replace(/^```(?:json)?\s*\n?/i, '')
+    .replace(/\n?\s*```\s*$/, '')
+    .trim();
+  if (cleaned.length === 0) return undefined;
+
+  // Preserve the object-only contract when the whole output is a JSON array.
+  if (cleaned.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(cleaned);
+      if (Array.isArray(parsed)) return undefined;
+    } catch {
+      /* not a clean top-level array — fall through to object scan */
+    }
+  }
+
+  const lastClose = cleaned.lastIndexOf('}');
+  if (lastClose === -1) return undefined;
+
+  let lastValid: unknown;
+  let failedStarts = 0;
+  let i = 0;
+  while (i < lastClose) {
+    const start = cleaned.indexOf('{', i);
+    if (start === -1 || start >= lastClose) break;
+    const end = findBalancedJsonObjectEnd(cleaned, start);
+    if (end !== -1) {
+      const parsed = tryJsonParseObject(cleaned.slice(start, end));
+      if (parsed !== undefined) {
+        lastValid = parsed;
+        i = end;
+        continue;
+      }
+    }
+    failedStarts++;
+    if (failedStarts >= MAX_FAILED_OBJECT_STARTS) break;
+    i = start + 1;
+  }
+  return lastValid;
+}
+
+/**
  * Parse `text` as JSON and only return it if the result is a non-null, non-array
  * object. Schema augmentation always asks for an object and `output_format` is an
  * object schema — bare `null`, numbers, strings, AND top-level arrays parse

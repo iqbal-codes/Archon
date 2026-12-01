@@ -34,7 +34,13 @@ function createFakeSpawner(
       stdout.write(`${JSON.stringify(payload)}\n`);
     };
 
-    let mode: 'basic' | 'tools' | 'fork' | 'structured' = 'basic';
+    let mode:
+      | 'basic'
+      | 'tools'
+      | 'fork'
+      | 'structured'
+      | 'structured-duplicate-across-tools'
+      | 'structured-concatenated' = 'basic';
     let sessionId = 'sess-1';
     let buffer = '';
 
@@ -91,6 +97,9 @@ function createFakeSpawner(
           const promptArr = msg.params?.prompt as { text?: string }[] | undefined;
           const promptText = promptArr?.[0]?.text ?? '';
           if (promptText.includes('run tool')) mode = 'tools';
+          else if (promptText.includes('duplicate-across-tools'))
+            mode = 'structured-duplicate-across-tools';
+          else if (promptText.includes('concatenated-json')) mode = 'structured-concatenated';
           else if (promptText.includes('analyze')) mode = 'structured';
 
           if (mode === 'tools') {
@@ -158,6 +167,87 @@ function createFakeSpawner(
                 update: {
                   sessionUpdate: 'agent_message_chunk',
                   content: { type: 'text', text: '```json\n{"ok": true}\n```' },
+                },
+              },
+            });
+            send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
+          } else if (mode === 'structured-duplicate-across-tools') {
+            // Reproduces agy-multi daemon-hold multi-subturn output: interim status
+            // narration, an earlier JSON payload, a manage_task status tool call,
+            // and a second JSON payload inside the same session/prompt turn.
+            send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId,
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: {
+                    type: 'text',
+                    text: 'Launched verification {taskId: bg-1} in the background...\n',
+                  },
+                },
+              },
+            });
+            send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId,
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text: '{"done":true,"pass":1}' },
+                },
+              },
+            });
+            send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId,
+                update: {
+                  sessionUpdate: 'tool_call',
+                  toolCallId: 'call-status',
+                  name: 'manage_task',
+                  status: 'completed',
+                },
+              },
+            });
+            send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId,
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text: '{"done":true,"pass":2}' },
+                },
+              },
+            });
+            send({ jsonrpc: '2.0', id: msg.id, result: { stopReason: 'end_turn' } });
+          } else if (mode === 'structured-concatenated') {
+            send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId,
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: {
+                    type: 'text',
+                    text: 'Launched in the background...\n{"done":true,"pass":1}',
+                  },
+                },
+              },
+            });
+            send({
+              jsonrpc: '2.0',
+              method: 'session/update',
+              params: {
+                sessionId,
+                update: {
+                  sessionUpdate: 'agent_message_chunk',
+                  content: { type: 'text', text: '{"done":true,"pass":2}' },
                 },
               },
             });
@@ -477,4 +567,31 @@ describe('AgyMultiProvider', () => {
       failure: { class: 'misconfigured' },
     });
   });
+
+  test.each([
+    ['duplicate-across-tools', 'duplicate-across-tools'],
+    ['concatenated-json', 'concatenated-json'],
+  ])(
+    'extracts the final JSON object when a turn emits interim narration and duplicate JSON (%s)',
+    async (_label, promptText) => {
+      const provider = new AgyMultiProvider(createFakeSpawner());
+      const chunks = await Array.fromAsync(
+        provider.sendQuery(promptText, root, undefined, {
+          outputFormat: {
+            type: 'json_schema',
+            schema: {
+              type: 'object',
+              properties: { done: { type: 'boolean' }, pass: { type: 'number' } },
+              required: ['done', 'pass'],
+            },
+          },
+          assistantConfig: { agyMultiBinaryPath: fakeBinary },
+        })
+      );
+      expect(chunks.find(c => c.type === 'result')).toMatchObject({
+        type: 'result',
+        structuredOutput: { done: true, pass: 2 },
+      });
+    }
+  );
 });
